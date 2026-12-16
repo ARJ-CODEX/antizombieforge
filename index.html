@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; font-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AntiZombieForge</title>
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <button id="hamburger" class="icon-btn" aria-label="Open navigation menu" aria-expanded="false" aria-controls="drawer">
+    <span></span><span></span><span></span>
+  </button>
+  <img class="brand-icon" src="icon-192.png" alt="" width="40" height="40">
+  <div class="brand">
+    <h1>AntiZombieForge</h1>
+    <p>Zombie &amp; orphan cleanup, honestly — by A.R.J</p>
+  </div>
+  <div class="top-actions">
+    <button id="watch-toggle" class="btn btn-ghost" aria-pressed="false">Watch: off</button>
+    <button id="rescan" class="btn btn-gold">Rescan</button>
+  </div>
+</header>
+
+<nav id="drawer" class="drawer" aria-label="Main navigation" hidden>
+  <button class="nav-item" data-view="overview">Overview</button>
+  <button class="nav-item" data-view="zombies">Zombies</button>
+  <button class="nav-item" data-view="orphans">Orphans</button>
+  <button class="nav-item" data-view="ports">Ports &amp; stale files</button>
+  <button class="nav-item" data-view="history">Watch &amp; history</button>
+  <button class="nav-item" data-view="guide">Guide</button>
+  <button class="nav-item" data-view="support">Support &amp; Pro</button>
+  <button class="nav-item" data-view="settings">Settings</button>
+</nav>
+<div id="scrim" class="scrim" hidden></div>
+
+<main id="main">
+  <div id="alert" class="alert" role="alert" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <section class="view" id="view-overview">
+    <div class="honesty card">
+      <h2>First, the honest part</h2>
+      <p>A zombie process has <strong>already exited</strong>. It cannot be killed directly — there is no running program left to receive a signal. It disappears when its parent reaps it, or when the parent exits and the zombie is reparented to PID 1, which reaps it. This app finds zombies and orphaned workers, explains each one in plain English, and only takes safe, previewed, confirmed actions.</p>
+    </div>
+    <div class="stats">
+      <div class="stat card"><span class="stat-num" id="stat-total">–</span><span class="stat-label">Processes scanned</span></div>
+      <div class="stat card"><span class="stat-num red" id="stat-zombies">–</span><span class="stat-label">Zombies</span></div>
+      <div class="stat card"><span class="stat-num gold" id="stat-orphans">–</span><span class="stat-label">Orphaned processes</span></div>
+      <div class="stat card"><span class="stat-num" id="stat-actionable">–</span><span class="stat-label">Your actionable orphans</span></div>
+      <div class="stat card"><span class="stat-num" id="stat-ports">–</span><span class="stat-label">Ports held by candidates</span></div>
+      <div class="stat card"><span class="stat-num" id="stat-stale">–</span><span class="stat-label">Stale PID/lock files</span></div>
+    </div>
+    <p class="meta" id="scan-meta">Scanning…</p>
+    <div class="card">
+      <h2>What to do next</h2>
+      <ol class="steps">
+        <li>Open <strong>Zombies</strong>. For each one, try the SIGCHLD nudge to its parent first.</li>
+        <li>Open <strong>Orphans</strong>. Terminate only leftovers you recognize as your own.</li>
+        <li>Check <strong>Ports &amp; stale files</strong> for anything a leftover worker is holding.</li>
+        <li>Turn on <strong>Watch</strong> to be alerted when a new zombie appears.</li>
+      </ol>
+      <div class="row">
+        <button class="btn btn-red" data-goto="zombies">Review zombies</button>
+        <button class="btn btn-ghost" data-goto="orphans">Review orphans</button>
+        <button class="btn btn-ghost" id="export-text">Export report (.txt)</button>
+        <button class="btn btn-ghost" id="export-json">Export report (.json)</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="view" id="view-zombies" hidden>
+    <h2 class="view-title">Zombie (defunct) processes</h2>
+    <p class="meta">These have already exited. Act on the parent, not the zombie.</p>
+    <div id="zombie-list" class="list"></div>
+  </section>
+
+  <section class="view" id="view-orphans" hidden>
+    <h2 class="view-title">Orphaned processes</h2>
+    <p class="meta">Still running, but reparented to PID 1 or missing their session leader. Many daemons detach on purpose — terminate only leftovers you recognize.</p>
+    <div id="orphan-list" class="list"></div>
+  </section>
+
+  <section class="view" id="view-ports" hidden>
+    <h2 class="view-title">Listening ports held by candidates</h2>
+    <p class="meta">A true zombie holds no sockets, so ports here almost always belong to orphaned workers.</p>
+    <div id="port-list" class="list"></div>
+    <h2 class="view-title">PID / lock files in your user directories</h2>
+    <div id="stale-list" class="list"></div>
+  </section>
+
+  <section class="view" id="view-history" hidden>
+    <h2 class="view-title">Watch &amp; history</h2>
+    <div class="card">
+      <p id="watch-status">Watch mode is off. Turn it on to rescan at a bounded interval and get an alert when a new zombie appears.</p>
+      <div class="row">
+        <button class="btn btn-gold" id="watch-toggle-2">Start watch</button>
+      </div>
+    </div>
+    <div id="history-list" class="list"></div>
+  </section>
+
+  <section class="view" id="view-guide" hidden>
+    <h2 class="view-title">Guide</h2>
+    <div id="guide-list"></div>
+  </section>
+
+  <section class="view" id="view-support" hidden>
+    <h2 class="view-title">Support &amp; Pro</h2>
+    <div class="card">
+      <h3>Free version</h3>
+      <p>Scanning, explanations, safe confirmed actions, watch mode, history, and report export are fully included in this free version.</p>
+      <h3>Pro (planned)</h3>
+      <p>A Pro edition with scheduled watch reports and per-program zombie trend tracking is planned. No checkout is available in this build, and nothing here asks for payment details.</p>
+      <h3>Support the project</h3>
+      <p>AntiZombieForge is built by A.R.J. Sponsor and payment options will be announced through the project page when they are ready.</p>
+      <div class="row"><button class="btn btn-gold" id="open-github">Open A.R.J on GitHub</button></div>
+    </div>
+  </section>
+
+  <section class="view" id="view-settings" hidden>
+    <h2 class="view-title">Settings</h2>
+    <div class="card form">
+      <label>Watch interval
+        <select id="set-watch">
+          <option value="5">Every 5 seconds</option>
+          <option value="10">Every 10 seconds</option>
+          <option value="30">Every 30 seconds</option>
+          <option value="60">Every 60 seconds</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="set-motion"> Reduce motion (disable animations)</label>
+      <label class="check"><input type="checkbox" id="set-ownonly"> Show only my processes in lists</label>
+      <label class="check"><input type="checkbox" id="set-allorphans"> Show all orphans, including critical services</label>
+      <p class="meta">Settings are stored locally in the app data folder. The app makes no network connections.</p>
+    </div>
+  </section>
+</main>
+
+<div id="modal-backdrop" class="modal-backdrop" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <h2 id="modal-title">Confirm action</h2>
+    <div id="modal-body"></div>
+    <label class="check" id="modal-escalate-wrap" hidden><input type="checkbox" id="modal-escalate"> If SIGTERM is ignored, escalate to SIGKILL after the wait</label>
+    <label class="check" id="modal-understand-wrap"><input type="checkbox" id="modal-understand"> I understand exactly what will happen</label>
+    <div class="row modal-actions">
+      <button class="btn btn-ghost" id="modal-cancel">Cancel</button>
+      <button class="btn btn-red" id="modal-confirm" disabled>Confirm</button>
+    </div>
+  </div>
+</div>
+
+<script src="guide.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

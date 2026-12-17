@@ -31,8 +31,8 @@ A zombie process has **already exited**. It cannot be killed directly — there 
 
 Download from the release assets:
 
-- **AppImage** — make it executable and run it: `chmod +x AntiZombieForge-1.0.0-linux-x86_64.AppImage && ./AntiZombieForge-1.0.0-linux-x86_64.AppImage`
-- **Debian/Ubuntu package** — `sudo apt install ./AntiZombieForge-1.0.0-linux-amd64.deb`
+- **AppImage** — make it executable and run it: `chmod +x AntiZombieForge-1.0.1-linux-x86_64.AppImage && ./AntiZombieForge-1.0.1-linux-x86_64.AppImage`
+- **Debian/Ubuntu package** — `sudo apt install ./AntiZombieForge-1.0.1-linux-amd64.deb`
 
 Builds are unsigned; verify downloads against `SHA256SUMS` with `sha256sum -c SHA256SUMS`.
 
@@ -58,3 +58,18 @@ npm run dist:linux # build AppImage + deb
 ## License
 
 Proprietary A.R.J license. See [LICENSE](LICENSE). Copyright (c) A.R.J. All rights reserved.
+
+## Download
+
+AntiZombieForge 1.0.1 for Linux x86-64 (AppImage and `.deb`, unsigned) is published by
+A.R.J at https://github.com/ARJ-CODEX/antizombieforge/releases — download the
+`AntiZombieForge-1.0.1-linux-x86_64.AppImage` or `AntiZombieForge-1.0.1-linux-amd64.deb` asset
+and verify it against the release `SHA256SUMS` file before running.
+
+## Closing the app
+
+Closing the AntiZombieForge window always asks first: choose **Stay** to keep using
+the app, or **Exit** to close it. Stay is the safe default. If unsaved data
+or a running operation could be affected, the dialog says exactly what will
+happen before you decide, and cleanup runs only after you confirm Exit, so
+no helper processes or timers are left behind.

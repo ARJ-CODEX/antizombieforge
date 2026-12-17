@@ -43,4 +43,7 @@ window.AZF_GUIDE = [
     'Exports are generated from a fresh scan in the main process and written only where you choose in the save dialog.',
     'The app spawns no helper processes of its own, so closing it leaves no zombies or orphans behind.',
   ] },
+  { title: 'Closing the app', body: [
+    'Closing AntiZombieForge always asks first: choose Stay to keep using the app, or Exit to close it. If something could be lost or interrupted — for example a scan or cleanup action that is still running — the dialog says exactly what will happen before you decide. Stay is the safe default. Cleanup runs only after you confirm Exit, so no helper processes, timers, or half-finished operations are left behind. Moving between views inside the app stays immediate unless unsaved data or a running operation would be affected.',
+  ] },
 ];

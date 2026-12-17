@@ -277,16 +277,36 @@ function buildReportText(report) {
   for (const p of report.ports) L.push(p.proto + ' ' + p.address + ':' + p.port + '  PID ' + p.pid + ' (' + p.comm + ')');
   L.push('');
   L.push('== Stale PID/lock files ==');
+  if (report.staleFilesTruncated) L.push('(truncated: showing ' + report.staleFiles.length +
+    ' of ' + report.staleFilesTotal + ' PID/lock files; scan capped at ' +
+    report.staleFilesLimit + ' per folder, so more may exist)');
   if (!report.staleFiles.length) L.push('(none)');
   for (const f of report.staleFiles) L.push(f.path + '  —  ' + f.reason);
   L.push('');
   L.push('== Recent history ==');
+  if (report.historyTruncated) L.push('(truncated: showing the most recent ' +
+    report.history.length + ' of ' + report.historyTotal + ' retained entries' +
+    (report.historyDropped ? ', plus ' + report.historyDropped + ' older entries dropped by the journal cap' : '') + ')');
   if (!report.history.length) L.push('(none)');
   for (const h of report.history) L.push(h.at + '  ' + h.kind + '  ' + h.detail);
   return L.join('\n') + '\n';
 }
 
-module.exports = {
+/* Resolve ".." lexically before deciding: a path that merely passes
+   through a normal folder on its way into /proc, /sys, or /dev is still
+   a system path. Callers additionally realpath the parent folder so a
+   symlinked folder cannot smuggle the write into a system tree. */
+function isForbiddenSystemPath(p) {
+  if (typeof p !== 'string' || !p.startsWith('/')) return true;
+  const parts = [];
+  for (const seg of p.split('/')) {
+    if (!seg || seg === '.') continue;
+    if (seg === '..') parts.pop(); else parts.push(seg);
+  }
+  return ['proc', 'sys', 'dev'].includes(parts[0]);
+}
+
+module.exports = { isForbiddenSystemPath,
   MAX_PID, STATES, CRITICAL_EXACT, sanitizeName, isValidPid, isValidStarttime,
   parseStat, parseStatusUid, parseBootTime, startEpochSec, isCritical,
   stateLabel, classify, fmtAge, explainZombie, explainOrphan,

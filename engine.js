@@ -26,13 +26,17 @@ class Engine {
     this.userDirs = opts.userDirs || null; // for stale-file scan; set by main
     this.plans = new Map();
     this.history = [];
+    this.historyDropped = 0; // entries pushed out by the 200-entry journal cap
     this.onHistory = opts.onHistory || null;
   }
 
   logHistory(kind, detail) {
     const entry = { at: new Date(this.now()).toISOString(), kind, detail: core.sanitizeName(String(detail), 300) };
     this.history.push(entry);
-    if (this.history.length > 200) this.history.splice(0, this.history.length - 200);
+    if (this.history.length > 200) {
+      this.historyDropped += this.history.length - 200;
+      this.history.splice(0, this.history.length - 200);
+    }
     if (this.onHistory) { try { this.onHistory(this.history.slice()); } catch { /* persistence is best-effort */ } }
     return entry;
   }
@@ -99,10 +103,14 @@ class Engine {
     for (const z of zombies) z.explanation = core.explainZombie(z);
     for (const o of orphans) o.explanation = core.explainOrphan(o);
     const ports = await this.candidatePorts(zombies.concat(orphans));
-    const staleFiles = await this.scanStaleFiles(byPid, boot);
+    const stale = await this.scanStaleFiles(byPid, boot);
+    const staleFiles = stale.files;
     return {
       generatedAt: new Date(this.now()).toISOString(),
       total, zombies, orphans, ports, staleFiles,
+      staleFilesTruncated: stale.truncated,
+      staleFilesTotal: stale.totalCandidates,
+      staleFilesLimit: stale.limit,
       ownUid: this.ownUid,
       counts: {
         zombies: zombies.length,
@@ -153,13 +161,37 @@ class Engine {
     return dirs;
   }
 
+  /* A scanned folder must be a real (non-symlink) folder whose real
+     path is outside /proc, /sys, and /dev. A symlinked ~/.cache or a
+     hostile XDG_RUNTIME_DIR must never redirect stale-file deletion. */
+  async safeUserDir(dir) {
+    if (typeof dir !== 'string' || !path.isAbsolute(dir)) return null;
+    const resolved = path.resolve(dir);
+    if (core.isForbiddenSystemPath(resolved)) return null;
+    try {
+      const lst = await fsp.lstat(resolved);
+      if (!lst.isDirectory() || lst.isSymbolicLink()) return null;
+      const real = await fsp.realpath(resolved);
+      if (core.isForbiddenSystemPath(real)) return null;
+      return real;
+    } catch { return null; }
+  }
+
   async scanStaleFiles(byPid, boot) {
     const results = [];
-    for (const dir of this.defaultUserDirs()) {
+    const LIMIT = 500; // per scanned folder
+    let totalCandidates = 0, truncated = false;
+    for (const rawDir of this.defaultUserDirs()) {
+      const dir = await this.safeUserDir(rawDir);
+      if (!dir) continue;
       let names = [];
       try { names = await fsp.readdir(dir); } catch { continue; }
-      for (const name of names.slice(0, 500)) {
-        if (!/\.(pid|lock)$/i.test(name)) continue;
+      // Filter first, cap second: slicing raw names first could sample
+      // away every .pid/.lock file behind unrelated entries.
+      const candidates = names.filter(n => /\.(pid|lock)$/i.test(n));
+      totalCandidates += candidates.length;
+      if (candidates.length > LIMIT) truncated = true;
+      for (const name of candidates.slice(0, LIMIT)) {
         const full = path.join(dir, name);
         try {
           const lst = await fsp.lstat(full);
@@ -174,7 +206,10 @@ class Engine {
         } catch { /* unreadable entries are skipped, never guessed */ }
       }
     }
-    return results.sort((a, b) => Number(b.stale) - Number(a.stale) || a.path.localeCompare(b.path));
+    results.sort((a, b) => Number(b.stale) - Number(a.stale) || a.path.localeCompare(b.path));
+    // The 500-per-folder cap is reported, never silent: counts derived
+    // from `files` are lower bounds when truncated is true.
+    return { files: results, truncated, totalCandidates, limit: LIMIT };
   }
 
   /* ---- Plan / confirm flow ------------------------------------------------
@@ -386,25 +421,53 @@ class Engine {
     try { lst = await fsp.lstat(plan.path); } catch { return { ok: false, error: 'The file no longer exists.' }; }
     if (!lst.isFile() || lst.isSymbolicLink()) return { ok: false, error: 'The path is no longer a regular file. Nothing was deleted.' };
     if (lst.uid !== this.ownUid) return { ok: false, error: 'The file no longer belongs to you. Nothing was deleted.' };
-    const allowed = this.defaultUserDirs().some(d => path.dirname(plan.path) === d);
-    if (!allowed) return { ok: false, error: 'The file is outside the scanned user directories. Nothing was deleted.' };
+    if (!/\.(pid|lock)$/i.test(path.basename(plan.path))) {
+      return { ok: false, error: 'Only .pid or .lock files can be removed. Nothing was deleted.' };
+    }
+    // Resolve ".." and realpath the parent before the containment check,
+    // so neither traversal nor a symlinked folder can escape the roots.
+    const resolvedPath = path.resolve(plan.path);
+    if (core.isForbiddenSystemPath(resolvedPath)) {
+      return { ok: false, error: 'Refusing to delete inside a system folder. Nothing was deleted.' };
+    }
+    let realParent = null;
+    try { realParent = await fsp.realpath(path.dirname(resolvedPath)); } catch {}
+    const safeDirs = [];
+    for (const d of this.defaultUserDirs()) {
+      const safe = await this.safeUserDir(d);
+      if (safe) safeDirs.push(safe);
+    }
+    if (!realParent || !safeDirs.includes(realParent)) {
+      return { ok: false, error: 'The file is outside the scanned user directories. Nothing was deleted.' };
+    }
     const content = await fsp.readFile(plan.path, 'utf8');
     const m = content.trim().match(/^(\d{1,7})\b/);
     const live = m ? await this.readProc(Number(m[1])) : null;
     const assessed = core.assessPidFile(content, live, lst.mtimeMs / 1000, boot);
     if (!assessed.stale) return { ok: false, error: 'The file is no longer stale: ' + assessed.reason + ' Nothing was deleted.' };
-    await fsp.unlink(plan.path);
-    const detail = 'Removed stale file ' + plan.path + ' (' + assessed.reason + ')';
+    await fsp.unlink(resolvedPath);
+    let stillThere = true;
+    try { await fsp.lstat(resolvedPath); } catch { stillThere = false; }
+    if (stillThere) return { ok: false, error: 'Delete verification failed: the file is still present.' };
+    const detail = 'Removed stale file ' + resolvedPath + ' (' + assessed.reason + ')';
     this.logHistory('remove-file', detail);
     return { ok: true, message: detail };
   }
 
   buildReport(snap) {
     return {
-      app: 'AntiZombieForge', version: '1.0.0', author: 'A.R.J',
+      app: 'AntiZombieForge', version: '1.0.1', author: 'A.R.J',
       generatedAt: snap.generatedAt, total: snap.total, ownUid: snap.ownUid,
       zombies: snap.zombies, orphans: snap.orphans, ports: snap.ports,
-      staleFiles: snap.staleFiles, history: this.history.slice(-50),
+      staleFiles: snap.staleFiles,
+      staleFilesTruncated: !!snap.staleFilesTruncated,
+      staleFilesTotal: snap.staleFilesTotal != null ? snap.staleFilesTotal : snap.staleFiles.length,
+      staleFilesLimit: snap.staleFilesLimit || 500,
+      history: this.history.slice(-50),
+      historyTotal: this.history.length,
+      historyDropped: this.historyDropped,
+      historyLimit: 50,
+      historyTruncated: this.history.length > 50 || this.historyDropped > 0,
     };
   }
 }

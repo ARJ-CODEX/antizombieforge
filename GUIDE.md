@@ -1,6 +1,6 @@
 # AntiZombieForge User Guide
 
-By A.R.J. Version 1.0.0, for Linux (Ubuntu and compatible distributions).
+By A.R.J. Version 1.0.1, for Linux (Ubuntu and compatible distributions).
 
 ## What a zombie really is
 
@@ -15,8 +15,8 @@ The zombie disappears in exactly two ways:
 
 ## Setup
 
-- **AppImage:** `chmod +x AntiZombieForge-1.0.0-linux-x86_64.AppImage`, then run it. No installation or administrator rights are needed.
-- **Debian/Ubuntu:** `sudo apt install ./AntiZombieForge-1.0.0-linux-amd64.deb`, then launch AntiZombieForge from your applications menu.
+- **AppImage:** `chmod +x AntiZombieForge-1.0.1-linux-x86_64.AppImage`, then run it. No installation or administrator rights are needed.
+- **Debian/Ubuntu:** `sudo apt install ./AntiZombieForge-1.0.1-linux-amd64.deb`, then launch AntiZombieForge from your applications menu.
 - Builds are unsigned. Verify the download with `sha256sum -c SHA256SUMS` before running it.
 - The app works fully offline and never asks for your password.
 
@@ -65,3 +65,7 @@ If a zombie returns again and again, the parent program has a bug (it forks chil
 
 - Linux only, x86_64 AppImage and `.deb` builds. Process data comes from `/proc`; ages use the kernel boot time and a 100 Hz clock-tick assumption, standard on x86_64 and arm64.
 - In containers, PID 1 may not be a full init; orphan reparenting then goes to the nearest subreaper, which the app reports as-is.
+
+## Closing the app
+
+Closing AntiZombieForge always asks first: choose Stay to keep using the app, or Exit to close it. If something could be lost or interrupted — for example a scan or cleanup action that is still running — the dialog says exactly what will happen before you decide. Stay is the safe default. Cleanup runs only after you confirm Exit, so no helper processes, timers, or half-finished operations are left behind. Moving between views inside the app stays immediate unless unsaved data or a running operation would be affected.

@@ -7,6 +7,7 @@ let snapshot = null;
 let settings = { watchSec: 10, reducedMotion: false, ownOnly: true, showAllOrphans: false };
 let watchTimer = null;
 let scanning = false;
+let scanQueued = false;
 let knownZombies = new Set();
 let currentView = 'overview';
 let pendingPlan = null; // {token, request}
@@ -145,15 +146,44 @@ function orphanCard(o) {
   return card;
 }
 
-function renderList(container, items, cardFn, emptyTitle, emptyBody) {
+/* List re-render guard (GameBoostForge lesson): watch scans rebuilt every
+   card list, destroying a focused action button and scroll position.
+   Skip the rebuild when the rendered signature is unchanged (age is
+   signed by its displayed text, so a scan that changes nothing visible
+   does not rebuild); when it does change, preserve focus, checked
+   state, and scroll across the rebuild. */
+const listSignatures = new WeakMap();
+function renderList(container, items, cardFn, emptyTitle, emptyBody, notice) {
+  const signature = JSON.stringify([items, emptyTitle, emptyBody, notice || ''],
+    (k, v) => (k === 'ageSec' ? fmtAge(v) : v));
+  if (listSignatures.get(container) === signature && container.childElementCount) return;
+  listSignatures.set(container, signature);
+  const active = document.activeElement;
+  let activeKey = null;
+  if (active && container.contains(active)) {
+    const buttons = [...container.querySelectorAll('button, input, select, [tabindex]')];
+    activeKey = { index: buttons.indexOf(active), text: active.textContent };
+  }
+  const checked = [...container.querySelectorAll('input[type=checkbox]')].map(cb => cb.checked);
+  const scrollY = window.scrollY, containerScroll = container.scrollTop;
   container.replaceChildren();
+  if (notice) container.appendChild(el('div', 'card empty', notice));
   if (!items.length) {
     const e = el('div', 'card empty');
     e.append(el('strong', null, emptyTitle), el('span', null, emptyBody));
     container.appendChild(e);
-    return;
+  } else {
+    for (const item of items) container.appendChild(cardFn(item));
   }
-  for (const item of items) container.appendChild(cardFn(item));
+  [...container.querySelectorAll('input[type=checkbox]')]
+    .forEach((cb, i) => { if (i < checked.length) cb.checked = checked[i]; });
+  if (activeKey && activeKey.index >= 0) {
+    const buttons = [...container.querySelectorAll('button, input, select, [tabindex]')];
+    const next = buttons.find(b => b.textContent === activeKey.text) || buttons[activeKey.index];
+    if (next) next.focus({ preventScroll: true });
+  }
+  container.scrollTop = containerScroll;
+  window.scrollTo(window.scrollX, scrollY);
 }
 
 function render() {
@@ -210,12 +240,17 @@ function render() {
       card.appendChild(row);
     }
     return card;
-  }, 'No PID/lock files found', 'No .pid or .lock files were found in your runtime and user cache/run directories.');
+  }, 'No PID/lock files found', 'No .pid or .lock files were found in your runtime and user cache/run directories.',
+  snapshot.staleFilesTruncated
+    ? 'Showing ' + snapshot.staleFiles.length + ' of ' + snapshot.staleFilesTotal +
+      ' PID/lock files (scan capped at ' + snapshot.staleFilesLimit +
+      ' per folder); more may exist and the stale count is a lower bound.'
+    : '');
 }
 
 /* ---------- scan & watch ---------- */
 async function scan(reason) {
-  if (scanning) return;
+  if (scanning) { scanQueued = true; return; } // coalesce, never silently drop
   scanning = true;
   $('rescan').disabled = true;
   try {
@@ -234,6 +269,7 @@ async function scan(reason) {
   } finally {
     scanning = false;
     $('rescan').disabled = false;
+    if (scanQueued) { scanQueued = false; scan('watch'); }
   }
 }
 function setWatch(on) {
@@ -322,6 +358,11 @@ $('modal-understand').addEventListener('change', e => {
   if (pendingPlan && pendingPlan.token) $('modal-confirm').disabled = !e.target.checked;
 });
 async function executePending() {
+  if (!pendingPlan || !pendingPlan.token || arjActionRunning) return;
+  arjActionRunning = true;
+  try { return await executePendingInner(); } finally { arjActionRunning = false; }
+}
+async function executePendingInner() {
   if (!pendingPlan || !pendingPlan.token) return;
   const token = pendingPlan.token;
   pendingPlan = null;
@@ -341,14 +382,21 @@ $('modal-cancel').addEventListener('click', () => closeModal(true));
 async function loadHistory() {
   const list = $('history-list');
   try {
-    const items = await api.history();
+    const data = await api.history();
+    const items = Array.isArray(data) ? data : (data.items || []);
+    const notice = !Array.isArray(data) && data.truncated
+      ? 'Showing the most recent ' + items.length + ' of ' + data.total +
+        ' retained history entries (list capped at ' + data.limit + ')' +
+        (data.dropped ? '; ' + data.dropped + ' older entries were dropped by the journal cap.' : '.')
+      : '';
     renderList(list, items, h => {
       const card = el('article', 'card hist-item');
       card.append(el('span', 'when', dateFmt.format(new Date(h.at)) + ' · ' + h.kind),
         el('p', null, h.detail));
       return card;
-    }, 'No history yet', 'Actions, cancellations, and exports will be recorded here locally.');
+    }, 'No history yet', 'Actions, cancellations, and exports will be recorded here locally.', notice);
   } catch {
+    listSignatures.delete(list);
     list.replaceChildren(el('div', 'card empty', 'History could not be loaded.'));
   }
 }
@@ -402,3 +450,17 @@ function renderGuide() {
   showView('overview');
   await scan('initial');
 })();
+
+/* Back/close law (2026-12-17): report unsaved/running state to the
+   main process, which asks Stay/Exit before the window closes. */
+let arjActionRunning = false;
+window.__arjCloseState = () => {
+  const details = [];
+  const running = scanning || arjActionRunning;
+  if (scanning) details.push('A process scan is still running and will be stopped.');
+  if (arjActionRunning) details.push('A cleanup action is still running; exiting stops waiting for it. Signals already sent cannot be undone.');
+  if (pendingPlan || !$('modal-backdrop').hidden)
+    details.push('A previewed cleanup action has not been confirmed; exiting cancels it and signals nothing.');
+  if (watchTimer) details.push('Watch mode is on and will stop when the app exits.');
+  return { dirty: details.length > 0 && !running, running, detail: details.join(' ') };
+};

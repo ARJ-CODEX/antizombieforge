@@ -151,3 +151,25 @@ main{max-width:1180px;margin:0 auto;padding:22px 18px 60px}
 body.reduced-motion *,body.reduced-motion *::before,body.reduced-motion *::after{
   animation:none !important;transition:none !important;
 }
+
+/* Overflow law (2026-12-17 audit): text, numbers, paths and env values
+   must never overflow their frames, even unbreakable tokens at large
+   font sizes. Long content wraps anywhere; flex/grid children may
+   shrink; controls stay inside the viewport. Tables keep their
+   horizontal scroll wrapper. */
+*,*::before,*::after{min-width:0}
+html,body{max-width:100%;overflow-x:hidden}
+body{overflow-wrap:anywhere}
+img,svg,canvas,video{max-width:100%}
+button,input,select,textarea{max-width:100%;overflow-wrap:anywhere}
+.btn,.nav-item,.pill,.badge{white-space:normal;overflow-wrap:anywhere;height:auto}
+.icon-btn{overflow:hidden;flex:0 0 auto;white-space:nowrap;text-overflow:ellipsis}
+.card .value,.stat-num,.score-num,.sysctl-value,.kernel-card .name{
+  overflow-wrap:anywhere;word-break:normal;max-width:100%}
+.session-timer{max-width:100%;overflow-wrap:anywhere}
+.topbar,.top-actions,.panel-head,.toolbar,.row,.list-row,.detail-head{
+  flex-wrap:wrap}
+input[type=search]{min-width:min(220px,100%)}
+.list-row .grow,.shortcut-row .grow{min-width:min(220px,100%)}
+pre,code{overflow-wrap:anywhere}
+.modal,.toast{max-width:min(94vw,640px);overflow-wrap:anywhere}

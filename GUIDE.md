@@ -1,6 +1,6 @@
 # AntiZombieForge User Guide
 
-By A.R.J. Version 1.0.1, for Linux (Ubuntu and compatible distributions).
+By A.R.J. Version 1.0.2, for Linux (Ubuntu and compatible distributions).
 
 ## What a zombie really is
 
@@ -15,8 +15,8 @@ The zombie disappears in exactly two ways:
 
 ## Setup
 
-- **AppImage:** `chmod +x AntiZombieForge-1.0.1-linux-x86_64.AppImage`, then run it. No installation or administrator rights are needed.
-- **Debian/Ubuntu:** `sudo apt install ./AntiZombieForge-1.0.1-linux-amd64.deb`, then launch AntiZombieForge from your applications menu.
+- **AppImage:** `chmod +x AntiZombieForge-1.0.2-linux-x86_64.AppImage`, then run it. No installation or administrator rights are needed.
+- **Debian/Ubuntu:** `sudo apt install ./AntiZombieForge-1.0.2-linux-amd64.deb`, then launch AntiZombieForge from your applications menu.
 - Builds are unsigned. Verify the download with `sha256sum -c SHA256SUMS` before running it.
 - The app works fully offline and never asks for your password.
 

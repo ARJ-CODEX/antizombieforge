@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.2 — December 18, 2026
+
+- Scrollability fix: the navigation drawer now scrolls vertically (`overflow-y: auto`), so all drawer items and the drawer footer stay reachable in short windows and at larger font sizes. Found in the December 18, 2026 scrollability audit.
+- Native Linux AppImage and `.deb` rebuilt, unsigned, with SHA256SUMS. Existing settings and user data are preserved.
+
 ## 1.0.1 — December 17, 2026
 
 - Back/close law: closing the window now asks Stay/Exit first (Stay is the default), with stronger wording naming anything unsaved or still running (a scan or cleanup action that is still running). Cleanup runs only after Exit is confirmed, leaving no zombie or orphaned processes.

@@ -456,7 +456,7 @@ class Engine {
 
   buildReport(snap) {
     return {
-      app: 'AntiZombieForge', version: '1.0.1', author: 'A.R.J',
+      app: 'AntiZombieForge', version: '1.0.2', author: 'A.R.J',
       generatedAt: snap.generatedAt, total: snap.total, ownUid: snap.ownUid,
       zombies: snap.zombies, orphans: snap.orphans, ports: snap.ports,
       staleFiles: snap.staleFiles,
